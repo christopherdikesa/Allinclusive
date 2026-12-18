@@ -4,9 +4,9 @@ alter table public.package_searches
   add column if not exists created_by uuid references auth.users(id) on delete set null,
   add column if not exists destination_city text,
   add column if not exists origin_city text,
-  add column if not exists adults_count integer not null default 1,
-  add column if not exists children_count integer not null default 0,
-  add column if not exists infants_count integer not null default 0,
+  add column if not exists adults_count integer not null default 1 check (adults_count >= 1),
+  add column if not exists children_count integer not null default 0 check (children_count >= 0),
+  add column if not exists infants_count integer not null default 0 check (infants_count >= 0),
   add column if not exists currency char(3) not null default 'USD',
   add column if not exists search_payload jsonb not null default '{}'::jsonb,
   add column if not exists expires_at timestamptz;
