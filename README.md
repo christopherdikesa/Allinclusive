@@ -1,34 +1,67 @@
 # Allinclusive
 
-Dynamic travel-package platform for travel agencies. The application separates supplier-backed inventory (flights, hotels and experiences) from internal services (transfers, insurance and margin).
+Allinclusive is a package-first online travel agency. The product being sold is one complete trip assembled from five components:
 
-## Implemented
-- Next.js package estimate interface with trip dates, origin/destination, nationality/residence, traveler counts and per-child ages.
-- Internal pricing engine: insurance = **$0.89 × travelers × trip days**; transfers = **$5 × road km × vehicle**, calculated independently for outbound and return legs.
-- Automatic and manual room-allocation validation functions. They require exact room occupancy constraints returned by the hotel/provider; no generic room capacity is assumed.
-- Supabase package data model: searches, travelers, room requests/occupants, quotes, quote lines, provider results, price snapshots, provider bookings and room allocations.
-- Organization-scoped RLS on package records.
+1. Flights
+2. Hotel accommodation
+3. Travel insurance
+4. Airport / local transfers
+5. Tours and activities
 
-## Run locally
+The customer searches once, configures the components of one itinerary, reviews a consolidated package price, and should ultimately book and manage that trip in one place.
+
+## Current implementation
+
+- Responsive customer-facing package-first storefront and trip search form.
+- Search orchestration API for Nuitee Connect flights, hotel rates, and Experiences.
+- Server-only Nuitee client. The API key is never sent to the browser.
+- Flight search uses Nuitee's two-leg `/flights/rates` request and requires IATA airport codes in the origin and destination fields (for example `Kinshasa (FIH)`).
+- Hotel rates use `/hotels/rates` with destination, dates, guest nationality and occupancy.
+- Activities use `/experiences/tours` with destination text search and travel dates.
+- Internal estimate for insurance (**$0.89 × travelers × trip days**) and transfers (**$5 × road km × vehicle**) with configurable margin.
+- Existing package pricing and provider room-allocation validation engine remains available.
+
+## Important: booking is not complete yet
+
+Search requests are now wired to Nuitee. The storefront currently reports provider response status; it does not yet render selectable normalized offers or complete checkout.
+
+Still required before Allinclusive can accept real bookings:
+
+1. Normalize Nuitee flight journeys, hotel room/rate offers and experience tour results into selectable product cards.
+2. Persist selected provider offer IDs and search/session references server-side.
+3. Implement provider-specific price verification / availability checks, prebook, payment, booking confirmation, cancellation and refund workflows.
+4. Add an actual routing API to calculate road distance and a transfer supplier / dispatch workflow. Do not trust user-entered road distances as confirmed fares.
+5. Connect an insurance underwriter / policy issuer. The current $0.89 calculation is an internal estimate, not an insurance policy or binding quote.
+6. Add customer accounts, booking history, email/voucher delivery, support workflows and an agency/admin back office.
+7. Run end-to-end sandbox tests for every component, then obtain production access and payment configuration.
+
+A booking must not be enabled until all five package components have valid prices, availability / service confirmation, and a defined failure-compensation flow. A partial supplier booking must not be represented as a confirmed complete package.
+
+## Nuitee access
+
+Nuitee Connect uses the `X-API-Key` request header. Keep the key in server-side environment variables only.
+
+- Hotels: Nuitee Connect `POST /hotels/rates`.
+- Flights: `POST /flights/rates`; production Flights access must be activated for the account.
+- Experiences: `GET /experiences/tours`; Experiences access must be enabled for the account.
+
+Sandbox is for integration testing, not proof of production inventory or pricing. Flights and Experiences have separate account-access requirements. See the [Nuitee Connect documentation](https://docs.nuitee.com/).
+
+## Environment
+
+Copy `.env.example` to `.env.local` and set:
+
+- `NUITEE_API_KEY`
+- `NUITEE_BASE_URL` (defaults to the Nuitee Connect v3 API base)
+
+Never expose provider keys in `NEXT_PUBLIC_*` variables or browser code.
+
+## Development
+
 ```bash
-cp .env.example .env.local
 npm install
 npm run dev
+npm test
+npm run typecheck
+npm run build
 ```
-
-## Supplier integration status
-The current UI and API calculate internal costs only. Live Nuitee Connect flights/hotels and Nuitee Experiences are **not connected yet**. No supplier API contract or credentials were available in this repository, so no endpoint or booking behavior has been fabricated. Add server-only adapters using the enabled Nuitee account documentation and credentials. Never expose provider secrets in browser code.
-
-Before production booking:
-1. Connect and test flight, hotel and experiences search adapters.
-2. Revalidate price and availability immediately before booking/payment.
-3. Add a routing provider to calculate actual road distances; do not trust a browser-entered distance for a confirmed booking.
-4. Connect authenticated Supabase sessions and agency onboarding; authorize every write by organization membership.
-5. Persist supplier result snapshots and expiry times, then implement provider booking and cancellation workflows.
-6. Run sandbox end-to-end tests and payment reconciliation.
-
-## Room occupancy
-Fetch occupancy constraints for each room/rate plan from the provider. Use `allocateRooms` for automatic assignment or `validateManualAllocation` for customer-selected rooms. Keep the room/rate-plan price intact; never divide it by traveler count.
-
-## Database
-Supabase project: `luce agent` (`hanqcwxmlmklikeoybif`). Package schema changes were applied additively to the existing database. Existing tables were retained.
