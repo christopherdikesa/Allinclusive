@@ -12,7 +12,7 @@ const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export function calculateEstimate(input: PackageEstimateInput) {
   if (!Number.isInteger(input.days) || input.days < 1 || input.days > 365) throw new Error("days must be between 1 and 365");
-  if (!input.travelers.length) throw new Error("At least one traveler is required");
+  if (!input.travelers.length || !input.travelers.some(t => t.type === "adult")) throw new Error("At least one adult traveler is required");
   if (input.travelers.some(t => !t.id || !["adult", "child", "infant"].includes(t.type))) throw new Error("Invalid traveler");
   const insuranceRate = input.insuranceRate ?? 0.89;
   const transferRate = input.transferRatePerKm ?? 5;
@@ -21,6 +21,7 @@ export function calculateEstimate(input: PackageEstimateInput) {
   const legs = input.transferLegs ?? [{ distanceKm: input.transferDistanceKm ?? 0, vehicles: input.transferVehicles ?? 0 }];
   for (const n of [insuranceRate, transferRate, minimum, marginPercent, ...legs.flatMap(l => [l.distanceKm, l.vehicles])]) {
     if (!Number.isFinite(n) || n < 0) throw new Error("Pricing values must be finite and non-negative");
+  if (legs.some(l => !Number.isInteger(l.vehicles))) throw new Error("Vehicle counts must be whole numbers");
   }
   if (marginPercent > 100) throw new Error("marginPercent cannot exceed 100");
   const insuredPeople = input.travelers.length;
