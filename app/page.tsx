@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
-type Result = { total:number; currency:string; subtotal:number; margin:number; lines:{code:string;quantity:number;unitPrice:number;total:number}[] };
+type Result = { total:number; currency:string; subtotal:number; margin:number; lines:{code:string;quantity:number;unitPrice:number;total:number}[]; days:number; insuredPeople:number };
 export default function Home() {
   const [busy,setBusy]=useState(false), [result,setResult]=useState<Result|null>(null), [error,setError]=useState("");
   const [childCount,setChildCount]=useState(0);
@@ -12,11 +12,10 @@ export default function Home() {
     for(let i=0;i<adults;i++) travelers.push({id:`adult-${i+1}`,type:"adult"});
     for(let i=0;i<childCount;i++) travelers.push({id:`child-${i+1}`,type:"child",age:Number(f.get(`childAge${i+1}`))});
     for(let i=0;i<infants;i++) travelers.push({id:`infant-${i+1}`,type:"infant"});
-    const departure=new Date(String(f.get("departure"))), returning=new Date(String(f.get("return")));
-    const days=Math.ceil((returning.getTime()-departure.getTime())/86400000);
-    const legs=[{distanceKm:Number(f.get("outboundKm")||0),vehicles:Number(f.get("outboundVehicles")||0)},{distanceKm:Number(f.get("inboundKm")||0),vehicles:Number(f.get("inboundVehicles")||0)}];
+    const transferLegs=[{distanceKm:Number(f.get("outboundKm")||0),vehicles:Number(f.get("outboundVehicles")||0)},{distanceKm:Number(f.get("inboundKm")||0),vehicles:Number(f.get("inboundVehicles")||0)}];
+    const trip={destination:String(f.get("destination")),origin:String(f.get("origin")),nationality:String(f.get("nationality")).toUpperCase(),residence:String(f.get("residence")).toUpperCase(),departureDate:String(f.get("departure")),returnDate:String(f.get("return")),roomSelectionMode:String(f.get("rooms"))};
     try {
-      const response=await fetch("/api/package/estimate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({travelers,days,transferLegs:legs,marginPercent:Number(f.get("margin")||0)})});
+      const response=await fetch("/api/package/estimate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({trip,travelers,transferLegs,marginPercent:Number(f.get("margin")||0)})});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"Unable to calculate estimate"); setResult(data);
     } catch(err) { setError(err instanceof Error?err.message:"Unexpected error"); } finally { setBusy(false); }
   }
@@ -29,8 +28,8 @@ export default function Home() {
         <div className="field"><label>Departure city</label><input name="origin" placeholder="e.g. Kinshasa" required /></div>
         <div className="field"><label>Departure date</label><input type="date" name="departure" required /></div>
         <div className="field"><label>Return date</label><input type="date" name="return" required /></div>
-        <div className="field"><label>Nationality (ISO country code)</label><input name="nationality" placeholder="CD" maxLength={2} required /></div>
-        <div className="field"><label>Country of residence (ISO code)</label><input name="residence" placeholder="CD" maxLength={2} required /></div>
+        <div className="field"><label>Nationality (ISO country code)</label><input name="nationality" placeholder="CD" minLength={2} maxLength={2} required /></div>
+        <div className="field"><label>Country of residence (ISO code)</label><input name="residence" placeholder="CD" minLength={2} maxLength={2} required /></div>
       </div>
       <h2 className="section-title">Travelers</h2><div className="grid">
         <div className="field"><label>Adults</label><input name="adults" type="number" min="1" max="20" defaultValue="2" required /></div>
@@ -50,7 +49,7 @@ export default function Home() {
       <p className="hint">Insurance: $0.89 per traveler per day. Transfer: $5 per road km per vehicle, calculated independently for each leg.</p>
       <button className="btn" disabled={busy}>{busy?"Calculating…":"Calculate internal estimate"}</button>
       {error&&<p className="error">{error}</p>}
-      {result&&<div className="result"><div className="eyebrow">Internal estimate only</div><strong>{result.currency} {result.total.toFixed(2)}</strong><p>Subtotal: {result.subtotal.toFixed(2)} · Margin: {result.margin.toFixed(2)}</p>{result.lines.map(line=><p key={line.code}>{line.code}: {line.quantity} × {line.unitPrice.toFixed(2)} = {line.total.toFixed(2)}</p>)}<p className="hint">Flights, hotels and activities are excluded until live supplier prices are retrieved and revalidated.</p></div>}
+      {result&&<div className="result"><div className="eyebrow">Internal estimate only · {result.days} days · {result.insuredPeople} travelers</div><strong>{result.currency} {result.total.toFixed(2)}</strong><p>Subtotal: {result.subtotal.toFixed(2)} · Margin: {result.margin.toFixed(2)}</p>{result.lines.map(line=><p key={line.code}>{line.code}: {line.quantity} × {line.unitPrice.toFixed(2)} = {line.total.toFixed(2)}</p>)}<p className="hint">Flights, hotels and activities are excluded until live supplier prices are retrieved and revalidated.</p></div>}
     </form>
     <p className="hint" style={{marginTop:24}}>No availability, fare or room is guaranteed until provider revalidation at booking.</p>
   </main>;
