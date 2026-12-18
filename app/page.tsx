@@ -107,8 +107,8 @@ export default function Home() {
         <div className="booking-heading"><div><span className="section-kicker">START WITH THE BASICS</span><h2>Where are we taking you?</h2></div><span className="step-indicator"><b>01</b> / 03</span></div>
         <form className="search-panel" onSubmit={search}>
           <div className="search-grid">
-            <label className="search-field destination-field"><span>DESTINATION</span><div className="field-control"><span className="field-icon">⌖</span><input value={destination} onChange={e => setDestination(e.target.value)} placeholder="Where do you want to go?" required /></div></label>
-            <label className="search-field"><span>FLYING FROM</span><div className="field-control"><span className="field-icon">↗</span><input value={origin} onChange={e => setOrigin(e.target.value)} placeholder="Departure city" required /></div></label>
+            <label className="search-field destination-field"><span>DESTINATION</span><div className="field-control"><span className="field-icon">⌖</span><input value={destination} onChange={e => setDestination(e.target.value)} placeholder="Destination city and airport code, e.g. Dubai (DXB)" required /></div></label>
+            <label className="search-field"><span>FLYING FROM</span><div className="field-control"><span className="field-icon">↗</span><input value={origin} onChange={e => setOrigin(e.target.value)} placeholder="e.g. Kinshasa (FIH)" required /></div></label>
             <label className="search-field"><span>DEPARTURE</span><div className="field-control"><span className="field-icon">▦</span><input type="date" value={departure} onChange={e => setDeparture(e.target.value)} required /></div></label>
             <label className="search-field"><span>RETURN</span><div className="field-control"><span className="field-icon">▦</span><input type="date" min={departure || undefined} value={returnDate} onChange={e => setReturnDate(e.target.value)} required /></div></label>
             <div className="search-field"><span>TRAVELERS</span><div className="field-control"><span className="field-icon">♙</span><div className="counter"><button type="button" onClick={() => setAdults(v => Math.max(1, v - 1))}>−</button><b>{adults} adults</b><button type="button" onClick={() => setAdults(v => Math.min(12, v + 1))}>+</button></div></div></div>
@@ -117,7 +117,7 @@ export default function Home() {
             <label className="search-field"><span>COUNTRY OF RESIDENCE</span><div className="field-control"><span className="field-icon">⌂</span><input value={residence} onChange={e => setResidence(e.target.value.toUpperCase())} maxLength={2} placeholder="CD" required /></div></label>
           </div>
           {children > 0 && <div className="child-ages">{childAges.map((age, i) => <label key={i}>Child {i + 1} age<select value={age} onChange={e => setChildAges(current => current.map((v, n) => n === i ? Number(e.target.value) : v))}>{Array.from({ length: 18 }, (_, n) => <option key={n} value={n}>{n} years</option>)}</select></label>)}</div>}
-          <div className="search-bottom"><span className="search-note">✦ Build your package. Choose each part of your journey next.</span><button className="primary-button" type="submit" disabled={searching}>{searching ? "Searching suppliers…" : "Build my package"} <span>→</span></button></div>
+          <div className="search-bottom"><span className="search-note">✦ Flights require airport codes: Kinshasa (FIH), Dubai (DXB). Hotels and activities can use city names.</span><button className="primary-button" type="submit" disabled={searching}>{searching ? "Searching suppliers…" : "Build my package"} <span>→</span></button></div>
           {notice && <p className="form-notice" role="alert">{notice}</p>}
         </form>
       </section>

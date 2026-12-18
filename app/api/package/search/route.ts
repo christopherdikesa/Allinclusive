@@ -98,7 +98,14 @@ export async function POST(request: NextRequest) {
       return nuiteeRequest(`/experiences/tours?${params.toString()}`);
     };
 
-    const tasks = await Promise.allSettled([flightTask(), hotelTask(), experienceTask()]);
+    // Defer each supplier invocation so synchronous validation errors (for example,
+    // missing IATA codes) are captured as that supplier's rejection rather than
+    // escaping before Promise.allSettled can isolate the provider failures.
+    const tasks = await Promise.allSettled([
+      Promise.resolve().then(flightTask),
+      Promise.resolve().then(hotelTask),
+      Promise.resolve().then(experienceTask),
+    ]);
     const keys = ["flights", "hotels", "experiences"] as const;
     const results = Object.fromEntries(tasks.map((task, index) => [
       keys[index],
@@ -112,6 +119,7 @@ export async function POST(request: NextRequest) {
       searchedAt: new Date().toISOString(),
     });
   } catch (error) {
+    console.error("[package-search] Invalid request", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid search request." }, { status: 400 });
   }
 }
