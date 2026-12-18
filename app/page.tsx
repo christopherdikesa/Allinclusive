@@ -3,7 +3,6 @@
 import { FormEvent, useMemo, useState } from "react";
 
 type ComponentKey = "flight" | "hotel" | "insurance" | "transfer" | "activities";
-type ProviderStatus = "connected" | "not_configured";
 const components: { key: ComponentKey; title: string; subtitle: string; icon: string; required: boolean }[] = [
   { key: "flight", title: "Flights", subtitle: "Round-trip airfare", icon: "✈", required: true },
   { key: "hotel", title: "Hotel", subtitle: "Stay and room selection", icon: "⌂", required: true },
@@ -12,6 +11,7 @@ const components: { key: ComponentKey; title: string; subtitle: string; icon: st
   { key: "activities", title: "Experiences", subtitle: "Tours, tickets and activities", icon: "◎", required: true },
 ];
 
+type SearchResponse = { results: Record<string, { status: string; data?: unknown; message?: string; httpStatus?: number }> };
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 
 export default function Home() {
@@ -22,7 +22,6 @@ export default function Home() {
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
   const [childAges, setChildAges] = useState<number[]>([]);
-  const [rooms, setRooms] = useState(1);
   const [activeTab, setActiveTab] = useState<ComponentKey>("flight");
   const [searched, setSearched] = useState(false);
   const [includeInsurance, setIncludeInsurance] = useState(true);
@@ -32,6 +31,10 @@ export default function Home() {
   const [vehicles, setVehicles] = useState(1);
   const [margin, setMargin] = useState(12);
   const [notice, setNotice] = useState("");
+  const [nationality, setNationality] = useState("CD");
+  const [residence, setResidence] = useState("CD");
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<SearchResponse | null>(null);
 
   const days = useMemo(() => {
     if (!departure || !returnDate) return 0;
@@ -49,7 +52,7 @@ export default function Home() {
     setChildAges(current => Array.from({ length: next }, (_, i) => current[i] ?? 8));
   }
 
-  function search(e: FormEvent<HTMLFormElement>) {
+  async function search(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!destination.trim() || !departure || !returnDate || days < 1) {
       setNotice("Choose a destination and valid travel dates before continuing.");
@@ -60,7 +63,17 @@ export default function Home() {
       return;
     }
     setNotice("");
+    setSearching(true);
+    setSearchResults(null);
     setSearched(true);
+    try {
+      const response = await fetch("/api/package/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ origin, destination, departureDate: departure, returnDate, adults, childAges, nationality, residence, currency: "USD" }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to search travel suppliers.");
+      setSearchResults(data as SearchResponse);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Supplier search failed.");
+    } finally { setSearching(false); }
   }
 
   const selected = components.find(c => c.key === activeTab)!;
@@ -100,9 +113,11 @@ export default function Home() {
             <label className="search-field"><span>RETURN</span><div className="field-control"><span className="field-icon">▦</span><input type="date" min={departure || undefined} value={returnDate} onChange={e => setReturnDate(e.target.value)} required /></div></label>
             <div className="search-field"><span>TRAVELERS</span><div className="field-control"><span className="field-icon">♙</span><div className="counter"><button type="button" onClick={() => setAdults(v => Math.max(1, v - 1))}>−</button><b>{adults} adults</b><button type="button" onClick={() => setAdults(v => Math.min(12, v + 1))}>+</button></div></div></div>
             <div className="search-field"><span>CHILDREN</span><div className="field-control"><span className="field-icon">♧</span><div className="counter"><button type="button" onClick={() => updateChildren(children - 1)}>−</button><b>{children} children</b><button type="button" onClick={() => updateChildren(children + 1)}>+</button></div></div></div>
+            <label className="search-field"><span>NATIONALITY</span><div className="field-control"><span className="field-icon">◎</span><input value={nationality} onChange={e => setNationality(e.target.value.toUpperCase())} maxLength={2} placeholder="CD" required /></div></label>
+            <label className="search-field"><span>COUNTRY OF RESIDENCE</span><div className="field-control"><span className="field-icon">⌂</span><input value={residence} onChange={e => setResidence(e.target.value.toUpperCase())} maxLength={2} placeholder="CD" required /></div></label>
           </div>
           {children > 0 && <div className="child-ages">{childAges.map((age, i) => <label key={i}>Child {i + 1} age<select value={age} onChange={e => setChildAges(current => current.map((v, n) => n === i ? Number(e.target.value) : v))}>{Array.from({ length: 18 }, (_, n) => <option key={n} value={n}>{n} years</option>)}</select></label>)}</div>}
-          <div className="search-bottom"><span className="search-note">✦ Build your package. Choose each part of your journey next.</span><button className="primary-button" type="submit">Build my package <span>→</span></button></div>
+          <div className="search-bottom"><span className="search-note">✦ Build your package. Choose each part of your journey next.</span><button className="primary-button" type="submit" disabled={searching}>{searching ? "Searching suppliers…" : "Build my package"} <span>→</span></button></div>
           {notice && <p className="form-notice" role="alert">{notice}</p>}
         </form>
       </section>
@@ -111,10 +126,24 @@ export default function Home() {
         <div className="booking-heading"><div><span className="section-kicker">YOUR TRIP CONFIGURATION</span><h2>Build your package</h2><p className="section-description">{origin} → {destination} · {days} nights · {travelers} travelers</p></div><span className="step-indicator"><b>02</b> / 03</span></div>
         <div className="builder-layout">
           <div className="component-area">
+            <div className="supplier-status-grid">
+              {(["flights", "hotels", "experiences"] as const).map((key) => {
+                const result = searchResults?.results?.[key];
+                const label = key === "flights" ? "Flights" : key === "hotels" ? "Hotels" : "Activities";
+                const data = result?.data as { data?: unknown[]; tours?: unknown[] } | undefined;
+                const count = Array.isArray(data?.data) ? data.data.length : Array.isArray(data?.tours) ? data.tours.length : 0;
+                return <div className="supplier-status" key={key}><span className={result?.status === "ok" ? "supplier-dot good" : "supplier-dot"} /><div><b>{label}</b><small>{result?.status === "ok" ? count + " result group(s) returned" : result?.message || "Waiting for API credentials"}</small></div><strong>{result?.status === "ok" ? "CONNECTED" : result?.status === "not_configured" ? "SETUP" : "ERROR"}</strong></div>;
+              })}
+            </div>
             <div className="component-tabs">{components.map(item => <button type="button" key={item.key} className={activeTab === item.key ? "component-tab active" : "component-tab"} onClick={() => setActiveTab(item.key)}><span>{item.icon}</span>{item.title}{item.required && <b>Required</b>}</button>)}</div>
             <div className="provider-panel">
               <div className="provider-icon">{selected.icon}</div>
               <div className="provider-copy"><span className="status-label"><i /> LIVE INVENTORY NOT CONNECTED</span><h3>{selected.title}</h3><p>{selected.key === "flight" ? "Search real airline fares, compare schedules and select your outbound and return flights." : selected.key === "hotel" ? "Browse available properties, compare room types and select the stay that fits your group." : selected.key === "activities" ? "Discover bookable tours, tickets and local experiences at your destination." : selected.key === "transfer" ? "Add airport pickup and return drop-off with vehicle sizing for your party." : "Add travel protection for every traveler for the full duration of the trip."}</p>
+                {(selected.key === "flight" || selected.key === "hotel" || selected.key === "activities") && (() => {
+                  const key = selected.key === "flight" ? "flights" : selected.key === "hotel" ? "hotels" : "experiences";
+                  const result = searchResults?.results?.[key];
+                  return <div className="integration-notice"><span>{result?.status === "ok" ? "✓" : "↗"}</span><div><b>{result?.status === "ok" ? "Supplier responded successfully" : result?.message || "Supplier API not configured"}</b><small>{result?.status === "ok" ? "Live response received. Offer selection and prebook/booking are the next integration steps." : "Check NUITEE_API_KEY and confirm this product is enabled on your Nuitee account. Flight search also requires IATA airport codes, e.g. FIH and DXB."}</small></div></div>;
+                })()}
                 {(selected.key === "insurance" || selected.key === "transfer") ? <div className="internal-controls">
                   {selected.key === "insurance" ? <label className="toggle-row"><span><b>Include travel insurance</b><small>$0.89 per traveler / day · indicative internal rate</small></span><input type="checkbox" checked={includeInsurance} onChange={e => setIncludeInsurance(e.target.checked)} /></label> :
                   <><label className="toggle-row"><span><b>Include private transfers</b><small>Airport ↔ hotel · $5 per road km per vehicle</small></span><input type="checkbox" checked={includeTransfer} onChange={e => setIncludeTransfer(e.target.checked)} /></label>
@@ -128,7 +157,7 @@ export default function Home() {
             <div className="summary-top"><span>PACKAGE SUMMARY</span><b>LIVE ESTIMATE</b></div>
             <h3>{destination}</h3><p>{departure} — {returnDate}</p>
             <div className="summary-divider" />
-            <div className="summary-line"><span>Flights</span><b>Awaiting supplier</b></div><div className="summary-line"><span>Hotel</span><b>Awaiting supplier</b></div><div className="summary-line"><span>Experiences</span><b>Awaiting supplier</b></div>
+            <div className="summary-line"><span>Flights</span><b>{searchResults?.results?.flights?.status === "ok" ? "Results received" : "Not priced"}</b></div><div className="summary-line"><span>Hotel</span><b>{searchResults?.results?.hotels?.status === "ok" ? "Results received" : "Not priced"}</b></div><div className="summary-line"><span>Experiences</span><b>{searchResults?.results?.experiences?.status === "ok" ? "Results received" : "Not priced"}</b></div>
             <div className="summary-divider" />
             <div className="summary-line"><span>Insurance</span><b>{money(insurance)}</b></div><div className="summary-line"><span>Transfers</span><b>{money(transfers)}</b></div>
             <label className="margin-field">Package margin <span><input type="number" min="0" max="100" value={margin} onChange={e => setMargin(Math.max(0, Math.min(100, Number(e.target.value))))} />%</span></label>
